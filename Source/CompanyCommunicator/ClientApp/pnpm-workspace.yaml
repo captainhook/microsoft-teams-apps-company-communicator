@@ -1,0 +1,6 @@
+# pnpm 11 sandboxes dependency build scripts by default and reads the allowlist here
+# (not from package.json). esbuild's postinstall fetches Vite's native binary, and
+# @parcel/watcher builds its native file watcher — both are required for the dev server/build.
+allowBuilds:
+  esbuild: true
+  '@parcel/watcher': true

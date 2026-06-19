@@ -14,8 +14,8 @@ interface IHeaderProps {
 
 export const Header = (props: IHeaderProps) => {
   const { t } = useTranslation();
-  const customHeaderImagePath = process.env.REACT_APP_HEADERIMAGE;
-  const customHeaderText = process.env.REACT_APP_HEADERTEXT ? t(process.env.REACT_APP_HEADERTEXT) : t('CompanyCommunicator');
+  const customHeaderImagePath = import.meta.env.REACT_APP_HEADERIMAGE;
+  const customHeaderText = import.meta.env.REACT_APP_HEADERTEXT ? t(import.meta.env.REACT_APP_HEADERTEXT) : t('CompanyCommunicator');
 
   return (
     <>
