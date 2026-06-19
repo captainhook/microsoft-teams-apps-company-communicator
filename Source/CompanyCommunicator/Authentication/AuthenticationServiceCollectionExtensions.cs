@@ -8,7 +8,6 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Authentication
     using System;
     using System.Collections.Generic;
     using System.Linq;
-    using Microsoft.AspNetCore.Authentication.AzureAD.UI;
     using Microsoft.AspNetCore.Authentication.JwtBearer;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.Extensions.Configuration;
@@ -47,34 +46,27 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Authentication
             AuthenticationOptions authenticationOptions)
         {
             AuthenticationServiceCollectionExtensions.ValidateAuthenticationOptions(authenticationOptions);
-            var azureADOptions = new AzureADOptions
-            {
-                Instance = authenticationOptions.AzureAdInstance,
-                TenantId = authenticationOptions.AzureAdTenantId,
-                ClientId = authenticationOptions.AzureAdClientId,
-            };
             var useCertificate = configuration.GetValue<bool>("UseCertificate");
             if (useCertificate)
             {
-                RegisterAuthenticationServicesWithCertificate(services, configuration, authenticationOptions, azureADOptions);
+                RegisterAuthenticationServicesWithCertificate(services, configuration, authenticationOptions);
             }
             else
             {
-                RegisterAuthenticationServicesWithSecret(services, configuration, authenticationOptions, azureADOptions);
+                RegisterAuthenticationServicesWithSecret(services, configuration, authenticationOptions);
             }
         }
 
         private static void RegisterAuthenticationServicesWithCertificate(
             IServiceCollection services,
             IConfiguration configuration,
-            AuthenticationOptions authenticationOptions,
-            AzureADOptions azureADOptions)
+            AuthenticationOptions authenticationOptions)
         {
             services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                  .AddMicrosoftIdentityWebApi(
                  options =>
                  {
-                     options.Authority = $"{azureADOptions.Instance}{azureADOptions.TenantId}/v2.0";
+                     options.Authority = $"{authenticationOptions.AzureAdInstance}{authenticationOptions.AzureAdTenantId}/v2.0";
                      options.SaveToken = true;
                      options.TokenValidationParameters.ValidAudiences = AuthenticationServiceCollectionExtensions.GetValidAudiences(authenticationOptions);
                      options.TokenValidationParameters.AudienceValidator = AuthenticationServiceCollectionExtensions.AudienceValidator;
@@ -100,15 +92,14 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Authentication
         private static void RegisterAuthenticationServicesWithSecret(
         IServiceCollection services,
         IConfiguration configuration,
-        AuthenticationOptions authenticationOptions,
-        AzureADOptions azureADOptions)
+        AuthenticationOptions authenticationOptions)
         {
             services.AddMicrosoftIdentityWebApiAuthentication(configuration)
                 .EnableTokenAcquisitionToCallDownstreamApi()
                 .AddInMemoryTokenCaches();
             services.Configure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
             {
-                options.Authority = $"{azureADOptions.Instance}{azureADOptions.TenantId}/v2.0";
+                options.Authority = $"{authenticationOptions.AzureAdInstance}{authenticationOptions.AzureAdTenantId}/v2.0";
                 options.SaveToken = true;
                 options.TokenValidationParameters.ValidAudiences = AuthenticationServiceCollectionExtensions.GetValidAudiences(authenticationOptions);
                 options.TokenValidationParameters.AudienceValidator = AuthenticationServiceCollectionExtensions.AudienceValidator;

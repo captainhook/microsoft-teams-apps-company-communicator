@@ -190,7 +190,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator
             services.AddScoped<IAuthenticationProvider, GraphTokenProvider>();
             services.AddScoped<IHttpProvider, HttpProvider>();
 
-            services.AddScoped<IGraphServiceClient>(sp => new GraphServiceClient(
+            services.AddScoped<GraphServiceClient>(sp => new GraphServiceClient(
                 sp.GetService<IAppConfiguration>().GraphBaseUrl,
                 sp.GetService<IAuthenticationProvider>(),
                 sp.GetService<IHttpProvider>()));
