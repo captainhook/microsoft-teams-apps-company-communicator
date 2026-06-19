@@ -10,9 +10,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export.Activit
     using System.Net;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
     using Microsoft.Extensions.Localization;
-    using Microsoft.Extensions.Logging;
     using Microsoft.Graph;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.ExportData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
@@ -90,10 +88,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export.Activit
         {
             // Arrange
             var activityInstance = this.GetMetadataActivity();
-            var context = new Mock<IDurableOrchestrationContext>();
             var notificationDataEntityMock = new Mock<NotificationDataEntity>();
             var exportDataEntityMock = new Mock<ExportDataEntity>();
-            context.Setup(x => x.CallActivityWithRetryAsync<Metadata>(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>())).ReturnsAsync(new Metadata());
 
             // Act
             var result = await activityInstance.GetMetadataActivityAsync((notificationDataEntityMock.Object, exportDataEntityMock.Object));

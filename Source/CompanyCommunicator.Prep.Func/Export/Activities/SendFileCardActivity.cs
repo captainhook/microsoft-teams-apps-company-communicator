@@ -9,8 +9,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities
     using System.Collections.Generic;
     using System.Threading;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Bot.Builder;
     using Microsoft.Bot.Schema;
     using Microsoft.Bot.Schema.Teams;
@@ -38,6 +37,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities
         private readonly TeamsConversationOptions options;
         private readonly INotificationDataRepository notificationDataRepository;
         private readonly IStringLocalizer<Strings> localizer;
+        private readonly ILogger<SendFileCardActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SendFileCardActivity"/> class.
@@ -49,6 +49,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities
         /// <param name="options">Teams conversation options.</param>
         /// <param name="notificationDataRepository">Notification data entity repository.</param>
         /// <param name="localizer">Localization service.</param>
+        /// <param name="log">The logger.</param>
         public SendFileCardActivity(
             IOptions<BotOptions> botOptions,
             CCBotAdapterBase botAdapter,
@@ -56,7 +57,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities
             IConversationService conversationService,
             IOptions<TeamsConversationOptions> options,
             INotificationDataRepository notificationDataRepository,
-            IStringLocalizer<Strings> localizer)
+            IStringLocalizer<Strings> localizer,
+            ILogger<SendFileCardActivity> log)
         {
             this.botAdapter = botAdapter ?? throw new ArgumentNullException(nameof(botAdapter));
             this.authorAppId = botOptions?.Value?.AuthorAppId ?? throw new ArgumentNullException(nameof(botOptions));
@@ -65,19 +67,19 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities
             this.options = options?.Value ?? throw new ArgumentNullException(nameof(options));
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Sends the file card to the user.
         /// </summary>
         /// <param name="sendData">Tuple containing user id, notification id and filename.</param>
-        /// <param name="log">Logging service.</param>
         /// <returns>file card response id.</returns>
-        [FunctionName(FunctionNames.SendFileCardActivity)]
+        [Function(FunctionNames.SendFileCardActivity)]
         public async Task<string> SendFileCardActivityAsync(
-            [ActivityTrigger](string userId, string notificationId, string fileName) sendData,
-            ILogger log)
+            [ActivityTrigger](string userId, string notificationId, string fileName) sendData)
         {
+            var log = this.log;
             var user = await this.userDataRepository.GetAsync(UserDataTableNames.AuthorDataPartition, sendData.userId);
             string conversationId = string.Empty;
             if (!string.IsNullOrEmpty(user.UserId))

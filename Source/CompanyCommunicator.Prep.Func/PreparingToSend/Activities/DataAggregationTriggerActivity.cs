@@ -7,8 +7,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
 {
     using System;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Logging;
     using Microsoft.Extensions.Options;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
@@ -26,6 +25,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly INotificationDataRepository notificationDataRepository;
         private readonly IDataQueue dataQueue;
         private readonly int messageDelayInSeconds;
+        private readonly ILogger<DataAggregationTriggerActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="DataAggregationTriggerActivity"/> class.
@@ -33,14 +33,17 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="notificationDataRepository">Notification data repository.</param>
         /// <param name="dataQueue">The data queue.</param>
         /// <param name="options">The data queue message options.</param>
+        /// <param name="log">The logger.</param>
         public DataAggregationTriggerActivity(
             INotificationDataRepository notificationDataRepository,
             IDataQueue dataQueue,
-            IOptions<DataQueueMessageOptions> options)
+            IOptions<DataQueueMessageOptions> options,
+            ILogger<DataAggregationTriggerActivity> log)
         {
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.dataQueue = dataQueue ?? throw new ArgumentNullException(nameof(dataQueue));
             this.messageDelayInSeconds = options?.Value?.MessageDelayInSeconds ?? throw new ArgumentNullException(nameof(options));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
@@ -49,13 +52,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// 2. Sends message to data queue.
         /// </summary>
         /// <param name="input">Input.</param>
-        /// <param name="log">logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.DataAggregationTriggerActivity)]
+        [Function(FunctionNames.DataAggregationTriggerActivity)]
         public async Task RunAsync(
-            [ActivityTrigger](string notificationId, int recipientCount) input,
-            ILogger log)
+            [ActivityTrigger](string notificationId, int recipientCount) input)
         {
+            var log = this.log;
             if (input.notificationId == null)
             {
                 throw new ArgumentNullException(nameof(input.notificationId));

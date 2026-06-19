@@ -7,8 +7,9 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
 {
     using System;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using global::Azure.Messaging.ServiceBus;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask.Client;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.ExportData;
@@ -32,6 +33,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
         private readonly INotificationDataRepository notificationDataRepository;
         private readonly IExportDataRepository exportDataRepository;
         private readonly IStringLocalizer<Strings> localizer;
+        private readonly ILogger<ExportFunction> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ExportFunction"/> class.
@@ -39,34 +41,38 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
         /// <param name="notificationDataRepository">Notification data repository.</param>
         /// <param name="exportDataRepository">Export data repository.</param>
         /// <param name="localizer">Localization service.</param>
+        /// <param name="log">Logger.</param>
         public ExportFunction(
             INotificationDataRepository notificationDataRepository,
             IExportDataRepository exportDataRepository,
-            IStringLocalizer<Strings> localizer)
+            IStringLocalizer<Strings> localizer,
+            ILogger<ExportFunction> log)
         {
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.exportDataRepository = exportDataRepository ?? throw new ArgumentNullException(nameof(exportDataRepository));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Azure Function App triggered by messages from a Service Bus queue.
         /// It kicks off the durable orchestration for exporting notifications.
         /// </summary>
-        /// <param name="myQueueItem">The Service Bus queue item.</param>
+        /// <param name="message">The Service Bus received message.</param>
         /// <param name="starter">Durable orchestration client.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName("CompanyCommunicatorExportFunction")]
+        [Function("CompanyCommunicatorExportFunction")]
         public async Task Run(
             [ServiceBusTrigger(ExportQueue.QueueName, Connection = ExportQueue.ServiceBusConnectionConfigurationKey)]
-            string myQueueItem,
-            [DurableClient] IDurableOrchestrationClient starter,
-            ILogger log)
+            ServiceBusReceivedMessage message,
+            [DurableClient] DurableTaskClient starter)
         {
+            var log = this.log;
+            var myQueueItem = message.Body.ToString();
+
             if (myQueueItem == null)
             {
-                throw new ArgumentNullException(nameof(myQueueItem));
+                throw new ArgumentNullException(nameof(message));
             }
 
             if (starter == null)
@@ -88,7 +94,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
                 return;
             }
 
-            string instanceId = await starter.StartNewAsync(
+            string instanceId = await starter.ScheduleNewOrchestrationInstanceAsync(
                 FunctionNames.ExportOrchestration,
                 requirement);
 

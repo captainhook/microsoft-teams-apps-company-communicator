@@ -7,8 +7,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
 {
     using System;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Caching.Memory;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common;
@@ -24,6 +23,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly ISendingNotificationDataRepository sendingNotificationDataRepository;
         private readonly AdaptiveCardCreator adaptiveCardCreator;
         private readonly IMemoryCache memoryCache;
+        private readonly ILogger<StoreMessageActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="StoreMessageActivity"/> class.
@@ -31,14 +31,17 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="notificationRepo">Sending notification data repository.</param>
         /// <param name="cardCreator">The adaptive card creator.</param>
         /// <param name="memoryCache">The memory cache.</param>
+        /// <param name="log">The logger.</param>
         public StoreMessageActivity(
             ISendingNotificationDataRepository notificationRepo,
             AdaptiveCardCreator cardCreator,
-            IMemoryCache memoryCache)
+            IMemoryCache memoryCache,
+            ILogger<StoreMessageActivity> log)
         {
             this.sendingNotificationDataRepository = notificationRepo ?? throw new ArgumentNullException(nameof(notificationRepo));
             this.adaptiveCardCreator = cardCreator ?? throw new ArgumentNullException(nameof(cardCreator));
             this.memoryCache = memoryCache ?? throw new ArgumentNullException(nameof(memoryCache));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
@@ -46,12 +49,11 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// </summary>
         /// <param name="notification">A notification to be sent to recipients.</param>
         /// <returns>A task that represents the work queued to execute.</returns>
-        /// <param name="log">Logging service.</param>
-        [FunctionName(FunctionNames.StoreMessageActivity)]
+        [Function(FunctionNames.StoreMessageActivity)]
         public async Task RunAsync(
-            [ActivityTrigger] NotificationDataEntity notification,
-            ILogger log)
+            [ActivityTrigger] NotificationDataEntity notification)
         {
+            var log = this.log;
             if (notification == null)
             {
                 throw new ArgumentNullException(nameof(notification));

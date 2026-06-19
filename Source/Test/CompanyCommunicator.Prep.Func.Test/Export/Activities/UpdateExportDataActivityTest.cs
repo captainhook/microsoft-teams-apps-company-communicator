@@ -8,7 +8,6 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export.Activit
     using System;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.ExportData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Export.Activities;
     using Moq;
@@ -19,7 +18,6 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export.Activit
     /// </summary>
     public class UpdateExportDataActivityTest
     {
-        private readonly Mock<ILogger> log = new Mock<ILogger>();
         private readonly Mock<IExportDataRepository> exportDataRepository = new Mock<IExportDataRepository>();
 
         /// <summary>

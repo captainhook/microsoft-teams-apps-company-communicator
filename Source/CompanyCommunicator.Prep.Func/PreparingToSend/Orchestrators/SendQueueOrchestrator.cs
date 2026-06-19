@@ -1,4 +1,4 @@
-﻿// <copyright file="SendQueueOrchestrator.cs" company="Microsoft">
+// <copyright file="SendQueueOrchestrator.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -8,8 +8,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend.Orc
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Extensions;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.SentNotificationData;
@@ -32,13 +32,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend.Orc
         /// 2. Sends messages to Send Queue in batches.
         /// </summary>
         /// <param name="context">Durable orchestration context.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.SendQueueOrchestrator)]
+        [Function(FunctionNames.SendQueueOrchestrator)]
         public static async Task RunOrchestrator(
-            [OrchestrationTrigger] IDurableOrchestrationContext context,
-            ILogger log)
+            [OrchestrationTrigger] TaskOrchestrationContext context)
         {
+            var log = context.CreateReplaySafeLogger(nameof(SendQueueOrchestrator));
             var batchPartitionKey = context.GetInput<string>();
             var notificationId = PartitionKeyUtility.GetNotificationIdFromBatchPartitionKey(batchPartitionKey);
             var batchId = PartitionKeyUtility.GetBatchIdFromBatchPartitionKey(batchPartitionKey);
@@ -48,10 +47,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend.Orc
                 log.LogInformation($"About to get recipients from batch {batchId}.");
             }
 
-            var recipients = await context.CallActivityWithRetryAsync<IEnumerable<SentNotificationDataEntity>>(
+            var recipients = await context.CallActivityAsync<IEnumerable<SentNotificationDataEntity>>(
                 FunctionNames.GetRecipientsActivity,
-                FunctionSettings.DefaultRetryOptions,
-                batchPartitionKey);
+                batchPartitionKey,
+                FunctionSettings.DefaultRetryOptions);
 
             // Use the SendQueue's maximum number of messages in a batch request number because
             // the list is being broken into batches in order to be added to that queue.
@@ -71,10 +70,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend.Orc
                     log.LogInformation($"About to process batch {batchIndex + 1} / {totalBatchCount}");
                 }
 
-                var task = context.CallActivityWithRetryAsync(
+                var task = context.CallActivityAsync(
                     FunctionNames.SendBatchMessagesActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    (notificationId, batches[batchIndex]));
+                    (notificationId, batches[batchIndex]),
+                    FunctionSettings.DefaultRetryOptions);
 
                 tasks.Add(task);
             }

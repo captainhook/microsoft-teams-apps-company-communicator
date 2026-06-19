@@ -9,8 +9,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.Recipients;
@@ -24,28 +24,27 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// Fetch recipients and store them in Azure storage.
         /// </summary>
         /// <param name="context">Durable orchestration context.</param>
-        /// <param name="log">Logging service.</param>
         /// <returns><see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.SyncRecipientsOrchestrator)]
+        [Function(FunctionNames.SyncRecipientsOrchestrator)]
         public static async Task<RecipientsInfo> RunOrchestrator(
-            [OrchestrationTrigger] IDurableOrchestrationContext context,
-            ILogger log)
+            [OrchestrationTrigger] TaskOrchestrationContext context)
         {
+            var log = context.CreateReplaySafeLogger(nameof(SyncRecipientsOrchestrator));
             var notification = context.GetInput<NotificationDataEntity>();
 
             // Update notification status.
-            await context.CallActivityWithRetryAsync(
+            await context.CallActivityAsync(
                 FunctionNames.UpdateNotificationStatusActivity,
-                FunctionSettings.DefaultRetryOptions,
-                (notification.Id, NotificationStatus.SyncingRecipients));
+                (notification.Id, NotificationStatus.SyncingRecipients),
+                FunctionSettings.DefaultRetryOptions);
 
             // All users.
             if (notification.AllUsers)
             {
-                return await context.CallActivityWithRetryAsync<RecipientsInfo>(
+                return await context.CallActivityAsync<RecipientsInfo>(
                     FunctionNames.SyncAllUsersActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    notification);
+                    notification,
+                    FunctionSettings.DefaultRetryOptions);
             }
 
             // Members of specific teams.
@@ -63,10 +62,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             // General channel of teams.
             if (notification.Teams.Any())
             {
-                return await context.CallActivityWithRetryAsync<RecipientsInfo>(
+                return await context.CallActivityAsync<RecipientsInfo>(
                     FunctionNames.SyncTeamsActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    notification);
+                    notification,
+                    FunctionSettings.DefaultRetryOptions);
             }
 
             // Invalid audience.
@@ -83,7 +82,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="entities">entities e.g. groups or teams.</param>
         /// <param name="notificationId">notification id.</param>
         /// <returns>recipient information.</returns>
-        private static async Task<RecipientsInfo> FanOutFanInActivityAsync(IDurableOrchestrationContext context, string functionName, IEnumerable<string> entities, string notificationId)
+        private static async Task<RecipientsInfo> FanOutFanInActivityAsync(TaskOrchestrationContext context, string functionName, IEnumerable<string> entities, string notificationId)
         {
             var tasks = new List<Task>();
             int index = 1;
@@ -91,10 +90,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             // Fan-out
             foreach (var entityId in entities)
             {
-                var task = context.CallActivityWithRetryAsync(
+                var task = context.CallActivityAsync(
                                         functionName,
-                                        FunctionSettings.DefaultRetryOptions,
-                                        (notificationId, entityId, index));
+                                        (notificationId, entityId, index),
+                                        FunctionSettings.DefaultRetryOptions);
 
                 tasks.Add(task);
                 index++;
@@ -104,10 +103,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             await Task.WhenAll(tasks);
 
             // Batch recipients.
-            return await context.CallActivityWithRetryAsync<RecipientsInfo>(
+            return await context.CallActivityAsync<RecipientsInfo>(
                   FunctionNames.BatchRecipientsActivity,
-                  FunctionSettings.DefaultRetryOptions,
-                  notificationId);
+                  notificationId,
+                  FunctionSettings.DefaultRetryOptions);
         }
     }
 }

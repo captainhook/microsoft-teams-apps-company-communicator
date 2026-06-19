@@ -8,8 +8,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
     using System;
     using System.Collections.Generic;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Host;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.SentNotificationData;
@@ -27,7 +26,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
         private readonly IPrepareToSendQueue prepareToSendQueue;
         private readonly IDataQueue dataQueue;
         private readonly double forceCompleteMessageDelayInSeconds = 86400;
-        private readonly ILogger logger;
+        private readonly ILogger<ScheduleSendFunction> logger;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="ScheduleSendFunction"/> class.
@@ -36,16 +35,19 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
         /// <param name="sentNotificationDataRepository">Sent notification data repository.</param>
         /// <param name="prepareToSendQueue">The service bus queue for preparing to send notifications.</param>
         /// <param name="dataQueue">The service bus queue for the data queue.</param>
+        /// <param name="logger">The logger.</param>
         public ScheduleSendFunction(
             INotificationDataRepository notificationDataRepository,
             ISentNotificationDataRepository sentNotificationDataRepository,
             IPrepareToSendQueue prepareToSendQueue,
-            IDataQueue dataQueue)
+            IDataQueue dataQueue,
+            ILogger<ScheduleSendFunction> logger)
         {
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.sentNotificationDataRepository = sentNotificationDataRepository ?? throw new ArgumentNullException(nameof(sentNotificationDataRepository));
             this.prepareToSendQueue = prepareToSendQueue ?? throw new ArgumentNullException(nameof(prepareToSendQueue));
             this.dataQueue = dataQueue ?? throw new ArgumentNullException(nameof(dataQueue));
+            this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         }
 
         /// <summary>
@@ -53,11 +55,11 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
         /// Used for triggering to send the scheduled messages from Azure Table storage.
         /// </summary>
         /// <param name="myTimer">The timer schedule.</param>
-        /// <param name="log">The logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName("ScheduleSendFunction")]
-        public async Task Run([TimerTrigger("0 */5 * * * *")] TimerInfo myTimer, ILogger log)
+        [Function("ScheduleSendFunction")]
+        public async Task Run([TimerTrigger("0 */5 * * * *")] TimerInfo myTimer)
         {
+            var log = this.logger;
             try
             {
                 log.LogInformation($"ScheduleSendFunction timer triggered executed at: {DateTime.Now}");

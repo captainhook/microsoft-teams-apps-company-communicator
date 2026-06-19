@@ -9,8 +9,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
@@ -30,6 +29,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly IStringLocalizer<Strings> localizer;
         private readonly INotificationDataRepository notificationDataRepository;
         private readonly IRecipientsService recipientsService;
+        private readonly ILogger<SyncTeamsActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SyncTeamsActivity"/> class.
@@ -39,37 +39,35 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="localizer">Localization service.</param>
         /// <param name="notificationDataRepository">Notification data entity repository.</param>
         /// <param name="recipientsService">Recipients service.</param>
+        /// <param name="log">The logger.</param>
         public SyncTeamsActivity(
             ITeamDataRepository teamDataRepository,
             ISentNotificationDataRepository sentNotificationDataRepository,
             IStringLocalizer<Strings> localizer,
             INotificationDataRepository notificationDataRepository,
-            IRecipientsService recipientsService)
+            IRecipientsService recipientsService,
+            ILogger<SyncTeamsActivity> log)
         {
             this.teamDataRepository = teamDataRepository ?? throw new ArgumentNullException(nameof(teamDataRepository));
             this.sentNotificationDataRepository = sentNotificationDataRepository ?? throw new ArgumentNullException(nameof(sentNotificationDataRepository));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.recipientsService = recipientsService ?? throw new ArgumentNullException(nameof(recipientsService));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Sync teams data to Sent notification table.
         /// </summary>
         /// <param name="notification">Notification.</param>
-        /// <param name="log">Logging service.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.SyncTeamsActivity)]
-        public async Task<RecipientsInfo> RunAsync([ActivityTrigger] NotificationDataEntity notification, ILogger log)
+        [Function(FunctionNames.SyncTeamsActivity)]
+        public async Task<RecipientsInfo> RunAsync([ActivityTrigger] NotificationDataEntity notification)
         {
+            var log = this.log;
             if (notification == null)
             {
                 throw new ArgumentNullException(nameof(notification));
-            }
-
-            if (log == null)
-            {
-                throw new ArgumentNullException(nameof(log));
             }
 
             // Get teams data.

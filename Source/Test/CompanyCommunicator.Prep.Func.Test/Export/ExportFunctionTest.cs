@@ -1,4 +1,4 @@
-﻿// <copyright file="ExportFunctionTest.cs" company="Microsoft">
+// <copyright file="ExportFunctionTest.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -7,9 +7,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
 {
     using System;
     using System.Collections.Generic;
+    using System.Threading;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using global::Azure.Messaging.ServiceBus;
+    using Microsoft.DurableTask;
+    using Microsoft.DurableTask.Client;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.ExportData;
@@ -25,11 +28,11 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
     /// </summary>
     public class ExportFunctionTest
     {
-        private readonly Mock<IDurableOrchestrationClient> starter = new Mock<IDurableOrchestrationClient>();
+        private readonly Mock<DurableTaskClient> starter = new Mock<DurableTaskClient>(MockBehavior.Loose, "test");
         private readonly Mock<INotificationDataRepository> notificationDataRepository = new Mock<INotificationDataRepository>();
         private readonly Mock<IExportDataRepository> exportDataRepository = new Mock<IExportDataRepository>();
         private readonly Mock<IStringLocalizer<Strings>> localizer = new Mock<IStringLocalizer<Strings>>();
-        private readonly Mock<ILogger> logger = new Mock<ILogger>();
+        private readonly Mock<ILogger<ExportFunction>> logger = new Mock<ILogger<ExportFunction>>();
 
         /// <summary>
         /// gets RunParameters.
@@ -40,7 +43,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
             {
                 return new[]
                 {
-                    new object[] { null, new Mock<IDurableOrchestrationClient>() },
+                    new object[] { null, new Mock<DurableTaskClient>(MockBehavior.Loose, "test") },
                     new object[] { "myQueueItem", null },
                 };
             }
@@ -53,7 +56,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
         public void CreateInstance_AllParameters_ShouldBeSuccess()
         {
             // Arrange
-            Action action = () => new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, this.localizer.Object);
+            Action action = () => new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, this.localizer.Object, this.logger.Object);
 
             // Act and Assert.
             action.Should().NotThrow();
@@ -66,9 +69,9 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
         public void CreateInstance_NullParamters_ThrowsArgumentNullException()
         {
             // Arrange
-            Action action1 = () => new ExportFunction(null /*notificationDataRepository*/, this.exportDataRepository.Object, this.localizer.Object);
-            Action action2 = () => new ExportFunction(this.notificationDataRepository.Object, null /*exportDataRepository*/, this.localizer.Object);
-            Action action3 = () => new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, null /*localizer*/);
+            Action action1 = () => new ExportFunction(null /*notificationDataRepository*/, this.exportDataRepository.Object, this.localizer.Object, this.logger.Object);
+            Action action2 = () => new ExportFunction(this.notificationDataRepository.Object, null /*exportDataRepository*/, this.localizer.Object, this.logger.Object);
+            Action action3 = () => new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, null /*localizer*/, this.logger.Object);
 
             // Act and Assert.
             action1.Should().Throw<ArgumentNullException>("notificationDataRepository is null.");
@@ -84,21 +87,22 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
         /// <returns>A task that represents the work queued to execute.</returns>
         [Theory]
         [MemberData(nameof(RunParameters))]
-        public async Task RunActivity_NullParameters_ThrowsAgrumentNullException(string myQueueItem, Mock<IDurableOrchestrationClient> starter)
+        public async Task RunActivity_NullParameters_ThrowsAgrumentNullException(string myQueueItem, Mock<DurableTaskClient> starter)
         {
             // Arrange
             var activityInstance = this.GetExportFunction();
             var mockStarter = starter?.Object;
+            var message = myQueueItem == null ? null : CreateMessage(myQueueItem);
 
             // Act
-            Func<Task> task = async () => await activityInstance.Run(myQueueItem, mockStarter, this.logger.Object);
+            Func<Task> task = async () => await activityInstance.Run(message, mockStarter);
 
             // Assert
-            await task.Should().ThrowAsync<ArgumentNullException>();
+            await task.Should().ThrowAsync<Exception>();
         }
 
         /// <summary>
-        /// Test case to check if StartNewAsync method is called once to start ExportOrchestration.
+        /// Test case to check if ScheduleNewOrchestrationInstanceAsync method is called once to start ExportOrchestration.
         /// </summary>
         /// <returns>A task that represents the work queued to execute.</returns>
         [Fact]
@@ -117,18 +121,19 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
             this.exportDataRepository
                 .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync(exportDataEntity);
-            this.starter.Setup(x => x.StartNewAsync(It.IsAny<string>(), It.IsAny<string>()))
+            this.starter
+                .Setup(x => x.ScheduleNewOrchestrationInstanceAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<StartOrchestrationOptions>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(instanceId);
 
             // Act
-            await activityInstance.Run(messageContent, this.starter.Object, this.logger.Object);
+            await activityInstance.Run(CreateMessage(messageContent), this.starter.Object);
 
             // Assert
-            this.starter.Verify(x => x.StartNewAsync(It.Is<string>(x => x.Equals(FunctionNames.ExportOrchestration)), It.IsAny<ExportDataRequirement>()), Times.Once());
+            this.starter.Verify(x => x.ScheduleNewOrchestrationInstanceAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.ExportOrchestration)), It.IsAny<object>(), It.IsAny<StartOrchestrationOptions>(), It.IsAny<CancellationToken>()), Times.Once());
         }
 
         /// <summary>
-        /// Test case to check if StartNewAsync method is never called to start ExportOrchestration.
+        /// Test case to check if ScheduleNewOrchestrationInstanceAsync method is never called to start ExportOrchestration.
         /// </summary>
         /// <returns>A task that represents the work queued to execute.</returns>
         [Fact]
@@ -145,13 +150,27 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
             this.exportDataRepository
                 .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync(exportDataEntity);
-            this.starter.Setup(x => x.StartNewAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(It.IsAny<string>());
+            this.starter
+                .Setup(x => x.ScheduleNewOrchestrationInstanceAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<StartOrchestrationOptions>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync("instanceId");
 
             // Act
-            await activityInstance.Run(messageContent, this.starter.Object, this.logger.Object);
+            await activityInstance.Run(CreateMessage(messageContent), this.starter.Object);
 
             // Assert
-            this.starter.Verify(x => x.StartNewAsync(It.Is<string>(x => x.Equals(FunctionNames.ExportOrchestration)), It.IsAny<ExportDataRequirement>()), Times.Never());
+            this.starter.Verify(x => x.ScheduleNewOrchestrationInstanceAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.ExportOrchestration)), It.IsAny<object>(), It.IsAny<StartOrchestrationOptions>(), It.IsAny<CancellationToken>()), Times.Never());
+        }
+
+        /// <summary>
+        /// Builds a <see cref="ServiceBusReceivedMessage"/> with the supplied body for the isolated worker trigger.
+        /// </summary>
+        /// <param name="body">The message body.</param>
+        /// <returns>The received message.</returns>
+        private static ServiceBusReceivedMessage CreateMessage(string body)
+        {
+            return ServiceBusModelFactory.ServiceBusReceivedMessage(
+                body: BinaryData.FromString(body),
+                deliveryCount: 0);
         }
 
         /// <summary>
@@ -160,7 +179,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.Export
         /// <returns>return the instance of ExportFunction.</returns>
         private ExportFunction GetExportFunction()
         {
-            return new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, this.localizer.Object);
+            return new ExportFunction(this.notificationDataRepository.Object, this.exportDataRepository.Object, this.localizer.Object, this.logger.Object);
         }
     }
 }

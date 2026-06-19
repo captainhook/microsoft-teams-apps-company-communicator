@@ -1,4 +1,4 @@
-﻿// <copyright file="SendQueueOrchestratorTest.cs" company="Microsoft">
+// <copyright file="SendQueueOrchestratorTest.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -10,8 +10,9 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
     using System.Linq;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Logging.Abstractions;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Extensions;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.SentNotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MessageQueues.SendQueue;
@@ -33,8 +34,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
         public async Task RunOrchestratorTest()
         {
             // Arrange
-            var durableOrchestrationContextMock = new Mock<IDurableOrchestrationContext>();
-            var mockLogger = new Mock<ILogger>();
+            var durableOrchestrationContextMock = new Mock<TaskOrchestrationContext>();
+            durableOrchestrationContextMock
+                .Setup(x => x.CreateReplaySafeLogger(It.IsAny<string>()))
+                .Returns(NullLogger.Instance);
             string batchPartitionKey = "1234:1";
 
             var recipients = new List<SentNotificationDataEntity>();
@@ -48,22 +51,22 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
                 .Returns(batchPartitionKey);
 
             durableOrchestrationContextMock
-                .Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+                .Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
 
             durableOrchestrationContextMock
-                .Setup(x => x.CallActivityWithRetryAsync<IEnumerable<SentNotificationDataEntity>>(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<string>()))
+                .Setup(x => x.CallActivityAsync<IEnumerable<SentNotificationDataEntity>>(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
                 .ReturnsAsync(recipients);
 
             var totalBatchesCount = recipients.AsBatches(SendQueue.MaxNumberOfMessagesInBatchRequest).ToList().Count;
 
             // Act
-            Func<Task> task = async () => await SendQueueOrchestrator.RunOrchestrator(durableOrchestrationContextMock.Object, mockLogger.Object);
+            Func<Task> task = async () => await SendQueueOrchestrator.RunOrchestrator(durableOrchestrationContextMock.Object);
 
             // Assert
             await task.Should().NotThrowAsync<Exception>();
-            durableOrchestrationContextMock.Verify(x => x.CallActivityWithRetryAsync<IEnumerable<SentNotificationDataEntity>>(It.Is<string>(x => x.Equals(FunctionNames.GetRecipientsActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once());
-            durableOrchestrationContextMock.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.SendBatchMessagesActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Exactly(totalBatchesCount));
+            durableOrchestrationContextMock.Verify(x => x.CallActivityAsync<IEnumerable<SentNotificationDataEntity>>(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.GetRecipientsActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once());
+            durableOrchestrationContextMock.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.SendBatchMessagesActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Exactly(totalBatchesCount));
         }
     }
 }
