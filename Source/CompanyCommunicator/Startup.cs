@@ -11,7 +11,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator
     using Microsoft.AspNetCore.Diagnostics;
     using Microsoft.AspNetCore.Hosting;
     using Microsoft.AspNetCore.Http;
-    using Microsoft.AspNetCore.SpaServices.ReactDevelopmentServer;
+    using Microsoft.AspNetCore.SpaServices;
     using Microsoft.Bot.Builder.Integration.AspNet.Core;
     using Microsoft.Bot.Connector.Authentication;
     using Microsoft.Extensions.Configuration;
@@ -242,7 +242,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator
 
                 if (env.IsDevelopment())
                 {
-                    spa.UseReactDevelopmentServer(npmScript: "start");
+                    // Proxy to the Vite dev server (run `pnpm dev` in ClientApp, port 3000).
+                    // Vite doesn't emit CRA's "Compiled successfully" stdout signal, so the old
+                    // UseReactDevelopmentServer launcher would hang waiting for it — proxy instead.
+                    spa.UseProxyToSpaDevelopmentServer("http://localhost:3000");
                 }
             });
         }
