@@ -20,7 +20,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MicrosoftGrap
     /// </summary>
     internal class UsersService : IUsersService
     {
-        private readonly IGraphServiceClient graphServiceClient;
+        private readonly GraphServiceClient graphServiceClient;
         private readonly IAppConfiguration appConfiguration;
 
         /// <summary>
@@ -29,7 +29,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MicrosoftGrap
         /// <param name="graphServiceClient">graph service client.</param>
         /// <param name="appConfiguration">App configuration.</param>
         internal UsersService(
-            IGraphServiceClient graphServiceClient,
+            GraphServiceClient graphServiceClient,
             IAppConfiguration appConfiguration)
         {
             this.graphServiceClient = graphServiceClient ?? throw new ArgumentNullException(nameof(graphServiceClient));

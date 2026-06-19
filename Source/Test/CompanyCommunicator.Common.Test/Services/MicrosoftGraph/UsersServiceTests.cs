@@ -29,10 +29,10 @@ namespace Microsoft.Teams.App.CompanyCommunicator.Common.Test.Services.Microsoft
         public void CreateInstance_AllParameters_ShouldBeSuccess()
         {
             // Arrange
-            Mock<IGraphServiceClient> graphServiceClientMock = new Mock<IGraphServiceClient>();
+            GraphServiceClient graphServiceClient = new GraphServiceClient(new MockAuthenticationHelper(), new MockHttpProvider());
             Mock<IAppConfiguration> appConfigurationMock = new Mock<IAppConfiguration>();
 
-            Action action = () => new UsersService(graphServiceClientMock.Object, appConfigurationMock.Object);
+            Action action = () => new UsersService(graphServiceClient, appConfigurationMock.Object);
 
             // Act and Assert.
             action.Should().NotThrow();
