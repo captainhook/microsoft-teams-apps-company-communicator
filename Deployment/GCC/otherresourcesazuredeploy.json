@@ -289,7 +289,7 @@
       "UserAppSecretResourceId": "[resourceId(resourceGroup().name, 'Microsoft.KeyVault/vaults/secrets', variables('keyVaultName'), variables('UserAppSecretName'))]",
       "AuthorAppSecretResourceId": "[resourceId(resourceGroup().name, 'Microsoft.KeyVault/vaults/secrets', variables('keyVaultName'), variables('AuthorAppSecretName'))]",
       "GraphAppSecretResourceId": "[resourceId(resourceGroup().name, 'Microsoft.KeyVault/vaults/secrets', variables('keyVaultName'), variables('GraphAppSecretName'))]",
-      "netFrameworkVersion": "v6.0"
+      "netFrameworkVersion": "v10.0"
    },
    "resources": [
       {
@@ -474,7 +474,7 @@
                   }
 
                ],
-               "netFrameworkVersion": "v6.0.100"
+               "netFrameworkVersion": "v10.0"
             }
          },
          "dependsOn": [
@@ -527,7 +527,7 @@
                   "DisableCreatorUpnCheck": "false",
                   "WEBSITE_LOAD_CERTIFICATES": "*",
                   "APPINSIGHTS_INSTRUMENTATIONKEY": "[concat('@Microsoft.KeyVault(SecretUri=', reference(variables('AppInsightsSecretResourceId'), '2015-06-01').secretUriWithVersion, ')')]",
-                  "WEBSITE_NODE_DEFAULT_VERSION": "16.13.0",
+                  "WEBSITE_NODE_DEFAULT_VERSION": "~22",
                   "KeyVault:Url": "[variables('keyVaultUrl')]",
                   "DOTNET_ADD_GLOBAL_TOOLS_TO_PATH": "false",
                   "REACT_APP_HEADERTEXT": "[parameters('headerText')]",
@@ -614,13 +614,13 @@
                   "AzureWebJobsStorage": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "AzureWebJobsDashboard": "[concat('@Microsoft.KeyVault(SecretUri=', reference(variables('StorageAccountSecretResourceId'),'2015-06-01').secretUriWithVersion, ')')]",
                   "FUNCTIONS_EXTENSION_VERSION": "~4",
-                  "FUNCTIONS_WORKER_RUNTIME": "dotnet",
+                  "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
                   "WEBSITE_CONTENTAZUREFILECONNECTIONSTRING": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "WEBSITE_CONTENTSHARE": "[toLower(variables('prepFunctionAppName'))]",
                   "AzureFunctionsJobHost__extensions__durableTask__maxConcurrentOrchestratorFunctions": "3",
                   "AzureFunctionsJobHost__extensions__durableTask__maxConcurrentActivityFunctions": "10",
                   "DOTNET_ADD_GLOBAL_TOOLS_TO_PATH": "false",
-                  "WEBSITE_NODE_DEFAULT_VERSION": "16.13.0"
+                  "WEBSITE_NODE_DEFAULT_VERSION": "~22"
                }
             },
             {
@@ -698,11 +698,11 @@
                   "AzureWebJobsStorage": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "AzureWebJobsDashboard": "[concat('@Microsoft.KeyVault(SecretUri=', reference(variables('StorageAccountSecretResourceId'),'2015-06-01').secretUriWithVersion, ')')]",
                   "FUNCTIONS_EXTENSION_VERSION": "~4",
-                  "FUNCTIONS_WORKER_RUNTIME": "dotnet",
+                  "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
                   "WEBSITE_CONTENTAZUREFILECONNECTIONSTRING": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "WEBSITE_CONTENTSHARE": "[toLower(variables('sendFunctionAppName'))]",
                   "DOTNET_ADD_GLOBAL_TOOLS_TO_PATH": "false",
-                  "WEBSITE_NODE_DEFAULT_VERSION": "16.13.0"
+                  "WEBSITE_NODE_DEFAULT_VERSION": "~22"
                }
             },
             {
@@ -781,13 +781,13 @@
                   "AzureWebJobsStorage": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "AzureWebJobsDashboard": "[concat('@Microsoft.KeyVault(SecretUri=', reference(variables('StorageAccountSecretResourceId'),'2015-06-01').secretUriWithVersion, ')')]",
                   "FUNCTIONS_EXTENSION_VERSION": "~4",
-                  "FUNCTIONS_WORKER_RUNTIME": "dotnet",
+                  "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
                   "WEBSITE_CONTENTAZUREFILECONNECTIONSTRING": "[concat('DefaultEndpointsProtocol=https;AccountName=', variables('storageAccountName'), ';AccountKey=', listKeys(resourceId('Microsoft.Storage/storageAccounts', variables('storageAccountName')),'2015-05-01-preview').key1,';EndpointSuffix=','core.usgovcloudapi.net')]",
                   "WEBSITE_CONTENTSHARE": "[toLower(variables('dataFunctionAppName'))]",
                   "CleanUpScheduleTriggerTime": "30 23 * * *",
                   "CleanUpFile": "1",
                   "DOTNET_ADD_GLOBAL_TOOLS_TO_PATH": "false",
-                  "WEBSITE_NODE_DEFAULT_VERSION": "16.13.0"
+                  "WEBSITE_NODE_DEFAULT_VERSION": "~22"
                }
             },
             {

@@ -1,28 +1,24 @@
-# Stage 1 : Define the base image
-# This will setup the image that will be used for production(aliased as "base").
-FROM mcr.microsoft.com/azure-functions/dotnet:3.0 AS base
+# Stage 1: Base runtime image — Azure Functions v4, .NET 10 isolated worker.
+FROM mcr.microsoft.com/azure-functions/dotnet-isolated:4-dotnet-isolated10.0 AS base
 WORKDIR /home/site/wwwroot
 EXPOSE 80
 
-# Stage 2: Build and publish the code
-# Uses an sdk image(aliased as "build"), copies our project code into a working directory,
-# restores Nuget packages, builds the code and publishes it to a directory names publish.
-FROM mcr.microsoft.com/dotnet/core/sdk:3.1-buster AS build
+# Stage 2: Restore, build and publish with the .NET 10 SDK.
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY ["Microsoft.Teams.Apps.CompanyCommunicator.Send.Func/Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj", "Microsoft.Teams.Apps.CompanyCommunicator.Send.Func/"]
-COPY ["Microsoft.Teams.Apps.CompanyCommunicator.Common/Microsoft.Teams.Apps.CompanyCommunicator.Common.csproj", "Microsoft.Teams.Apps.CompanyCommunicator.Common/"]
-RUN dotnet restore "Microsoft.Teams.Apps.CompanyCommunicator.Send.Func/Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj"
+# Central Package Management + NuGet config live at the Source/ root (the build context)
+# and must be present before restore, or restore fails to resolve package versions.
+COPY ["Directory.Build.props", "Directory.Packages.props", "nuget.config", "./"]
+COPY ["CompanyCommunicator.Send.Func/Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj", "CompanyCommunicator.Send.Func/"]
+COPY ["CompanyCommunicator.Common/Microsoft.Teams.Apps.CompanyCommunicator.Common.csproj", "CompanyCommunicator.Common/"]
+RUN dotnet restore "CompanyCommunicator.Send.Func/Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj"
 COPY . .
-WORKDIR "/src/Microsoft.Teams.Apps.CompanyCommunicator.Send.Func"
-RUN dotnet build "Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj" -c Release -o /app/build
-
-FROM build AS publish
+WORKDIR "/src/CompanyCommunicator.Send.Func"
 RUN dotnet publish "Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.csproj" -c Release -o /app/publish
 
-# Stage 3: Build and publish the code
-# This copies the publish directory into production image's working directory.
+# Stage 3: Copy the published isolated-worker app into the runtime image.
 FROM base AS final
 WORKDIR /home/site/wwwroot
-COPY --from=publish /app/publish .
+COPY --from=build /app/publish .
 ENV AzureWebJobsScriptRoot=/home/site/wwwroot \
     AzureFunctionsJobHost__Logging__Console__IsEnabled=true
