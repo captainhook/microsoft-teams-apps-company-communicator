@@ -14,7 +14,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MicrosoftGrap
     /// </summary>
     public class GraphServiceFactory : IGraphServiceFactory
     {
-        private readonly IGraphServiceClient serviceClient;
+        private readonly GraphServiceClient serviceClient;
         private readonly IAppConfiguration appConfiguration;
 
         /// <summary>
@@ -23,7 +23,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MicrosoftGrap
         /// <param name="serviceClient">V1 Graph service client.</param>
         /// <param name="appConfiguration">App configuration.</param>
         public GraphServiceFactory(
-            IGraphServiceClient serviceClient,
+            GraphServiceClient serviceClient,
             IAppConfiguration appConfiguration)
         {
             this.serviceClient = serviceClient ?? throw new ArgumentNullException(nameof(serviceClient));

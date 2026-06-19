@@ -16,13 +16,13 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MicrosoftGrap
     /// </summary>
     internal class AppCatalogService : IAppCatalogService
     {
-        private readonly IGraphServiceClient graphServiceClient;
+        private readonly GraphServiceClient graphServiceClient;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="AppCatalogService"/> class.
         /// </summary>
         /// <param name="graphServiceClient">Graph service client.</param>
-        internal AppCatalogService(IGraphServiceClient graphServiceClient)
+        internal AppCatalogService(GraphServiceClient graphServiceClient)
         {
             this.graphServiceClient = graphServiceClient ?? throw new ArgumentNullException(nameof(graphServiceClient));
         }
