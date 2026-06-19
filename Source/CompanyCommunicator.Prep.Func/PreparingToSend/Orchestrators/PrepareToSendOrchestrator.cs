@@ -1,4 +1,4 @@
-﻿// <copyright file="PrepareToSendOrchestrator.cs" company="Microsoft">
+// <copyright file="PrepareToSendOrchestrator.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -8,8 +8,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System;
     using System.Collections.Generic;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.Recipients;
@@ -33,13 +33,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// which kicks off the preparing to send process.
         /// </summary>
         /// <param name="context">Durable orchestration context.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A task that represents the work queued to execute.</returns>
-        [FunctionName(FunctionNames.PrepareToSendOrchestrator)]
+        [Function(FunctionNames.PrepareToSendOrchestrator)]
         public static async Task RunOrchestrator(
-            [OrchestrationTrigger] IDurableOrchestrationContext context,
-            ILogger log)
+            [OrchestrationTrigger] TaskOrchestrationContext context)
         {
+            var log = context.CreateReplaySafeLogger(nameof(PrepareToSendOrchestrator));
             var notificationDataEntity = context.GetInput<NotificationDataEntity>();
 
             if (!context.IsReplaying)
@@ -54,20 +53,20 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                     log.LogInformation("About to store message content.");
                 }
 
-                await context.CallActivityWithRetryAsync(
+                await context.CallActivityAsync(
                     FunctionNames.StoreMessageActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    notificationDataEntity);
+                    notificationDataEntity,
+                    FunctionSettings.DefaultRetryOptions);
 
                 if (!context.IsReplaying)
                 {
                     log.LogInformation("About to sync recipients.");
                 }
 
-                var recipientsInfo = await context.CallSubOrchestratorWithRetryAsync<RecipientsInfo>(
+                var recipientsInfo = await context.CallSubOrchestratorAsync<RecipientsInfo>(
                     FunctionNames.SyncRecipientsOrchestrator,
-                    FunctionSettings.DefaultRetryOptions,
-                    notificationDataEntity);
+                    notificationDataEntity,
+                    FunctionSettings.DefaultRetryOptions);
 
                 // Proactive Installation
                 if (recipientsInfo.HasRecipientsPendingInstallation)
@@ -78,10 +77,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                     }
 
                     // Update notification status.
-                    await context.CallActivityWithRetryAsync(
+                    await context.CallActivityAsync(
                         FunctionNames.UpdateNotificationStatusActivity,
-                        FunctionSettings.DefaultRetryOptions,
-                        (recipientsInfo.NotificationId, NotificationStatus.InstallingApp));
+                        (recipientsInfo.NotificationId, NotificationStatus.InstallingApp),
+                        FunctionSettings.DefaultRetryOptions);
 
                     // Fan Out/Fan In Conversation orchestrator.
                     await FanOutFanInSubOrchestratorAsync(context, FunctionNames.TeamsConversationOrchestrator, recipientsInfo);
@@ -93,16 +92,16 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                 }
 
                 // Update notification status.
-                await context.CallActivityWithRetryAsync(
+                await context.CallActivityAsync(
                     FunctionNames.UpdateNotificationStatusActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    (notificationDataEntity.Id, NotificationStatus.Sending));
+                    (notificationDataEntity.Id, NotificationStatus.Sending),
+                    FunctionSettings.DefaultRetryOptions);
 
                 // Update Total recipient count.
-                await context.CallActivityWithRetryAsync(
+                await context.CallActivityAsync(
                     FunctionNames.DataAggregationTriggerActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    (notificationDataEntity.Id, recipientsInfo.TotalRecipientCount));
+                    (notificationDataEntity.Id, recipientsInfo.TotalRecipientCount),
+                    FunctionSettings.DefaultRetryOptions);
 
                 // Fan-out/ Fan-in send queue orchestrator.
                 await FanOutFanInSubOrchestratorAsync(context, FunctionNames.SendQueueOrchestrator, recipientsInfo);
@@ -114,24 +113,24 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                 var errorMessage = $"PrepareToSendOrchestrator failed for notification: {notificationDataEntity.Id}. Exception Message: {ex.Message}";
                 log.LogError(ex, errorMessage);
 
-                await context.CallActivityWithRetryAsync(
+                await context.CallActivityAsync(
                     FunctionNames.HandleFailureActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    (notificationDataEntity, ex));
+                    (notificationDataEntity, ex),
+                    FunctionSettings.DefaultRetryOptions);
             }
         }
 
-        private static async Task FanOutFanInSubOrchestratorAsync(IDurableOrchestrationContext context, string functionName, RecipientsInfo recipientsInfo)
+        private static async Task FanOutFanInSubOrchestratorAsync(TaskOrchestrationContext context, string functionName, RecipientsInfo recipientsInfo)
         {
             var tasks = new List<Task>();
 
             // Fan-out
             foreach (var batchKey in recipientsInfo.BatchKeys)
             {
-                var task = context.CallSubOrchestratorWithRetryAsync(
+                var task = context.CallSubOrchestratorAsync(
                     functionName,
-                    FunctionSettings.DefaultRetryOptions,
-                    batchKey);
+                    batchKey,
+                    FunctionSettings.DefaultRetryOptions);
                 tasks.Add(task);
             }
 

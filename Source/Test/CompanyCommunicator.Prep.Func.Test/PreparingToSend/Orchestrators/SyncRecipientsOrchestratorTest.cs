@@ -1,4 +1,4 @@
-﻿// <copyright file="SyncRecipientsOrchestratorTest.cs" company="Microsoft">
+// <copyright file="SyncRecipientsOrchestratorTest.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -10,8 +10,9 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
     using System.Linq;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
+    using Microsoft.Extensions.Logging.Abstractions;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.Recipients;
     using Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend;
@@ -23,8 +24,17 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
     /// </summary>
     public class SyncRecipientsOrchestratorTest
     {
-        private readonly Mock<IDurableOrchestrationContext> mockContext = new Mock<IDurableOrchestrationContext>();
-        private readonly Mock<ILogger> mockLogger = new Mock<ILogger>();
+        private readonly Mock<TaskOrchestrationContext> mockContext = new Mock<TaskOrchestrationContext>();
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="SyncRecipientsOrchestratorTest"/> class.
+        /// </summary>
+        public SyncRecipientsOrchestratorTest()
+        {
+            this.mockContext
+                .Setup(x => x.CreateReplaySafeLogger(It.IsAny<string>()))
+                .Returns(NullLogger.Instance);
+        }
 
         /// <summary>
         /// Syncs all set of recipients to repository.
@@ -49,19 +59,19 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
                 .Setup(x => x.GetInput<NotificationDataEntity>())
                 .Returns(notificationDataEntity);
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+                .Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<NotificationDataEntity>()))
+                .Setup(x => x.CallActivityAsync<RecipientsInfo>(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
                 .ReturnsAsync(recipientsInfo);
 
             // Act
-            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object, this.mockLogger.Object);
+            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object);
 
             // Assert
             await task.Should().NotThrowAsync<ArgumentException>();
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.Is<string>(x => x.Equals(FunctionNames.SyncAllUsersActivity)), It.IsAny<RetryOptions>(), It.Is<NotificationDataEntity>(x => x.AllUsers)), Times.Once); // All Users flag is true
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once);
+            this.mockContext.Verify(x => x.CallActivityAsync<RecipientsInfo>(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.SyncAllUsersActivity)), It.Is<NotificationDataEntity>(x => x.AllUsers), It.IsAny<TaskOptions>()), Times.Once); // All Users flag is true
+            this.mockContext.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
         }
 
         /// <summary>
@@ -88,22 +98,22 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
                 .Setup(x => x.GetInput<NotificationDataEntity>())
                 .Returns(notificationDataEntity);
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+                .Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<string>()))
+                .Setup(x => x.CallActivityAsync<RecipientsInfo>(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
                 .ReturnsAsync(recipientsInfo);
 
             // Act
-            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object, this.mockLogger.Object);
+            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object);
 
             // Assert
             await task.Should().NotThrowAsync<ArgumentException>();
             this.mockContext
-                .Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.SyncTeamMembersActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Exactly(notificationDataEntity.Rosters.Count()));
+                .Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.SyncTeamMembersActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Exactly(notificationDataEntity.Rosters.Count()));
             this.mockContext
-                .Verify(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.Is<string>(x => x.Equals(FunctionNames.BatchRecipientsActivity)), It.IsAny<RetryOptions>(), It.IsAny<string>()), Times.Once);
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once);
+                .Verify(x => x.CallActivityAsync<RecipientsInfo>(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.BatchRecipientsActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
+            this.mockContext.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
         }
 
         /// <summary>
@@ -131,22 +141,22 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
                 .Setup(x => x.GetInput<NotificationDataEntity>())
                 .Returns(notificationDataEntity);
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+                .Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<string>()))
+                .Setup(x => x.CallActivityAsync<RecipientsInfo>(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
                 .ReturnsAsync(recipientsInfo);
 
             // Act
-            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object, this.mockLogger.Object);
+            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object);
 
             // Assert
             await task.Should().NotThrowAsync<ArgumentException>();
             this.mockContext
-                .Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.SyncGroupMembersActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Exactly(notificationDataEntity.Groups.Count()));
+                .Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.SyncGroupMembersActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Exactly(notificationDataEntity.Groups.Count()));
             this.mockContext
-               .Verify(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.Is<string>(x => x.Equals(FunctionNames.BatchRecipientsActivity)), It.IsAny<RetryOptions>(), It.IsAny<string>()), Times.Once);
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once);
+               .Verify(x => x.CallActivityAsync<RecipientsInfo>(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.BatchRecipientsActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
+            this.mockContext.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
         }
 
         /// <summary>
@@ -170,17 +180,17 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
                 .Setup(x => x.GetInput<NotificationDataEntity>())
                 .Returns(notificationDataEntity);
             this.mockContext
-                .Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+                .Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
 
             // Act
-            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object, this.mockLogger.Object);
+            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object);
 
             // Assert
             await task.Should().NotThrowAsync<ArgumentException>();
             this.mockContext
-                .Verify(x => x.CallActivityWithRetryAsync<RecipientsInfo>(It.Is<string>(x => x.Equals(FunctionNames.SyncTeamsActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Exactly(1));
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once);
+                .Verify(x => x.CallActivityAsync<RecipientsInfo>(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.SyncTeamsActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Exactly(1));
+            this.mockContext.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
         }
 
         /// <summary>
@@ -201,15 +211,15 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.Test.PreparingToSen
             };
 
             this.mockContext.Setup(x => x.GetInput<NotificationDataEntity>()).Returns(notificationDataEntity);
-            this.mockContext.Setup(x => x.CallActivityWithRetryAsync(It.IsAny<string>(), It.IsAny<RetryOptions>(), It.IsAny<object>()))
-                .Returns(Task.CompletedTask);
+            this.mockContext.Setup(x => x.CallActivityAsync(It.IsAny<TaskName>(), It.IsAny<object>(), It.IsAny<TaskOptions>()))
+                .Returns(Task.FromResult<object>(null));
 
             // Act
-            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object, this.mockLogger.Object);
+            Func<Task> task = async () => await SyncRecipientsOrchestrator.RunOrchestrator(this.mockContext.Object);
 
             // Assert
             await task.Should().ThrowAsync<ArgumentException>($"Invalid audience select for notification id: {notificationDataEntity.Id}");
-            this.mockContext.Verify(x => x.CallActivityWithRetryAsync(It.Is<string>(x => x.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<RetryOptions>(), It.IsAny<object>()), Times.Once);
+            this.mockContext.Verify(x => x.CallActivityAsync(It.Is<TaskName>(x => x.Name.Equals(FunctionNames.UpdateNotificationStatusActivity)), It.IsAny<object>(), It.IsAny<TaskOptions>()), Times.Once);
         }
     }
 }

@@ -1,4 +1,4 @@
-﻿// <copyright file="PrepareToSendFunction.cs" company="Microsoft">
+// <copyright file="PrepareToSendFunction.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -7,8 +7,9 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
 {
     using System;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using global::Azure.Messaging.ServiceBus;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask.Client;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.NotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Services.MessageQueues.PrepareToSendQueue;
@@ -23,32 +24,37 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
     public class PrepareToSendFunction
     {
         private readonly INotificationDataRepository notificationDataRepository;
+        private readonly ILogger<PrepareToSendFunction> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="PrepareToSendFunction"/> class.
         /// </summary>
         /// <param name="notificationDataRepository">Notification data repository.</param>
+        /// <param name="log">Logger.</param>
         public PrepareToSendFunction(
-            INotificationDataRepository notificationDataRepository)
+            INotificationDataRepository notificationDataRepository,
+            ILogger<PrepareToSendFunction> log)
         {
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Azure Function App triggered by messages from a Service Bus queue.
         /// It kicks off the durable orchestration for preparing to send notifications.
         /// </summary>
-        /// <param name="myQueueItem">The Service Bus queue item.</param>
+        /// <param name="message">The Service Bus received message.</param>
         /// <param name="starter">Durable orchestration client.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.PrepareToSendFunction)]
+        [Function(FunctionNames.PrepareToSendFunction)]
         public async Task Run(
             [ServiceBusTrigger(PrepareToSendQueue.QueueName, Connection = PrepareToSendQueue.ServiceBusConnectionConfigurationKey)]
-            string myQueueItem,
-            [DurableClient] IDurableOrchestrationClient starter,
-            ILogger log)
+            ServiceBusReceivedMessage message,
+            [DurableClient] DurableTaskClient starter)
         {
+            var log = this.log;
+            var myQueueItem = message.Body.ToString();
+
             // Get Notification Data
             var queueMessageContent = JsonConvert.DeserializeObject<PrepareToSendQueueMessageContent>(myQueueItem);
             var notificationId = queueMessageContent.NotificationId;
@@ -63,7 +69,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func
             }
 
             // Start PrepareToSendOrchestrator function.
-            string instanceId = await starter.StartNewAsync(
+            string instanceId = await starter.ScheduleNewOrchestrationInstanceAsync(
                 FunctionNames.PrepareToSendOrchestrator,
                 sentNotificationDataEntity);
 

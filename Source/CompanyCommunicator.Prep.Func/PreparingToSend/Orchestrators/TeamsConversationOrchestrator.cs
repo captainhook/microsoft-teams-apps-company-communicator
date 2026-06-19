@@ -1,4 +1,4 @@
-﻿// <copyright file="TeamsConversationOrchestrator.cs" company="Microsoft">
+// <copyright file="TeamsConversationOrchestrator.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -8,8 +8,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.DurableTask;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.SentNotificationData;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Utilities;
@@ -29,13 +29,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// 2. Creates conversation with each recipient.
         /// </summary>
         /// <param name="context">Durable orchestration context.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.TeamsConversationOrchestrator)]
+        [Function(FunctionNames.TeamsConversationOrchestrator)]
         public static async Task RunOrchestrator(
-            [OrchestrationTrigger] IDurableOrchestrationContext context,
-            ILogger log)
+            [OrchestrationTrigger] TaskOrchestrationContext context)
         {
+            var log = context.CreateReplaySafeLogger(nameof(TeamsConversationOrchestrator));
             var batchPartitionKey = context.GetInput<string>();
             var notificationId = PartitionKeyUtility.GetNotificationIdFromBatchPartitionKey(batchPartitionKey);
 
@@ -44,10 +43,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                 log.LogInformation($"About to get pending recipients (with no conversation id in database).");
             }
 
-            var recipients = await context.CallActivityWithRetryAsync<IEnumerable<SentNotificationDataEntity>>(
+            var recipients = await context.CallActivityAsync<IEnumerable<SentNotificationDataEntity>>(
             FunctionNames.GetPendingRecipientsActivity,
-            FunctionSettings.DefaultRetryOptions,
-            batchPartitionKey);
+            batchPartitionKey,
+            FunctionSettings.DefaultRetryOptions);
 
             var count = recipients.ToList().Count;
             if (count == 0)
@@ -70,10 +69,10 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
                 // Actual state and data is stored against the notification id record in SentNotificationData Table.
                 recipient.PartitionKey = notificationId;
 
-                var task = context.CallActivityWithRetryAsync(
+                var task = context.CallActivityAsync(
                     FunctionNames.TeamsConversationActivity,
-                    FunctionSettings.DefaultRetryOptions,
-                    (notificationId, batchPartitionKey, recipient));
+                    (notificationId, batchPartitionKey, recipient),
+                    FunctionSettings.DefaultRetryOptions);
                 tasks.Add(task);
             }
 

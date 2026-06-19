@@ -1,4 +1,4 @@
-﻿// <copyright file="SendFunctionTest.cs" company="Microsoft">
+// <copyright file="SendFunctionTest.cs" company="Microsoft">
 // Copyright (c) Microsoft Corporation.
 // Licensed under the MIT License.
 // </copyright>
@@ -8,7 +8,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
     using System;
     using System.Threading.Tasks;
     using FluentAssertions;
-    using Microsoft.Azure.WebJobs;
+    using global::Azure.Messaging.ServiceBus;
     using Microsoft.Bot.Schema;
     using Microsoft.Extensions.Caching.Memory;
     using Microsoft.Extensions.Localization;
@@ -33,10 +33,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
         private readonly Mock<IMessageService> messageService = new Mock<IMessageService>();
         private readonly Mock<ISendQueue> sendQueue = new Mock<ISendQueue>();
         private readonly Mock<IStringLocalizer<Strings>> localizer = new Mock<IStringLocalizer<Strings>>();
-        private readonly Mock<ILogger> logger = new Mock<ILogger>();
+        private readonly Mock<ILogger<SendFunction>> logger = new Mock<ILogger<SendFunction>>();
         private readonly Mock<IMemoryCache> memoryCache = new Mock<IMemoryCache>();
-        private readonly int deliveryCount = 0;
-        private readonly DateTime dateTime = DateTime.Now;
         private IOptions<SendFunctionOptions> options = Options.Create(new SendFunctionOptions() { MaxNumberOfAttempts = 2, SendRetryDelayNumberOfSeconds = 300 });
 
         /// <summary>
@@ -46,13 +44,13 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
         public void SendFunctionConstructorTest()
         {
             // Arrange
-            Action action1 = () => new SendFunction(null /*options*/, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object,this.memoryCache.Object);
-            Action action2 = () => new SendFunction(this.options, null /*notificationService*/, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object);
-            Action action3 = () => new SendFunction(this.options, this.notificationService.Object, null /*messageService*/, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object);
-            Action action4 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, null /*notificationRepo*/, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object);
-            Action action5 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, null /*sendQueue*/, this.localizer.Object, this.memoryCache.Object);
-            Action action6 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, null /*localizer*/, this.memoryCache.Object);
-            Action action7 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object);
+            Action action1 = () => new SendFunction(null /*options*/, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
+            Action action2 = () => new SendFunction(this.options, null /*notificationService*/, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
+            Action action3 = () => new SendFunction(this.options, this.notificationService.Object, null /*messageService*/, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
+            Action action4 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, null /*notificationRepo*/, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
+            Action action5 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, null /*sendQueue*/, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
+            Action action6 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, null /*localizer*/, this.memoryCache.Object, this.logger.Object);
+            Action action7 = () => new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
 
             // Act and Assert.
             action1.Should().Throw<ArgumentNullException>("options is null.");
@@ -81,7 +79,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
                 .Returns(Task.CompletedTask);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync<Exception>();
@@ -107,7 +105,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
                 .Returns(Task.CompletedTask);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync<NullReferenceException>();
@@ -127,7 +125,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
             SendQueueMessageContent messageContent = JsonConvert.DeserializeObject<SendQueueMessageContent>(data);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync();
@@ -147,7 +145,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
             SendQueueMessageContent messageContent = JsonConvert.DeserializeObject<SendQueueMessageContent>(data);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync();
@@ -177,7 +175,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
             this.sendQueue.Setup(x => x.SendDelayedAsync(It.IsAny<SendQueueMessageContent>(), It.IsAny<double>())).Returns(Task.CompletedTask);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync<NullReferenceException>();
@@ -215,18 +213,18 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
             var notificatioData = new SendingNotificationDataEntity() { Content = "{\"text\":\"Welcome\",\"displayText\":\"Hello\"}" };
             this.notificationRepo.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(notificatioData);
             this.notificationRepo.Setup(x => x.GetAdaptiveCardAsync(It.IsAny<string>())).Returns(Task.FromResult(adaptiveCardContent));
-            this.messageService.Setup(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), this.logger.Object)).ReturnsAsync(sendMessageResponse);
+            this.messageService.Setup(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<ILogger>())).ReturnsAsync(sendMessageResponse);
             this.notificationService.Setup(x => x.UpdateSentNotification(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
-            
+
             // Extension methods are static methods and they cannot be mocked using moq. Mocking methods used by the extension instead.
             this.memoryCache.Setup(x => x.CreateEntry(It.IsAny<object>())).Returns(Mock.Of<ICacheEntry>);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync<NullReferenceException>();
-            this.messageService.Verify(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), this.logger.Object));
+            this.messageService.Verify(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<ILogger>()));
         }
 
         /// <summary>
@@ -263,14 +261,14 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
             this.notificationRepo.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(notificatioData);
             this.notificationRepo.Setup(x => x.GetAdaptiveCardAsync(It.IsAny<string>())).Returns(Task.FromResult(adaptiveCardContent));
 
-            this.messageService.Setup(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), this.logger.Object)).ReturnsAsync(sendMessageResponse);
+            this.messageService.Setup(x => x.SendMessageAsync(It.IsAny<IMessageActivity>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<ILogger>())).ReturnsAsync(sendMessageResponse);
             this.notificationService.Setup(x => x.UpdateSentNotification(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>())).Returns(Task.CompletedTask);
 
             // Extension methods are static methods and they cannot be mocked using moq. Mocking methods used by the extension instead.
             this.memoryCache.Setup(x => x.CreateEntry(It.IsAny<object>())).Returns(Mock.Of<ICacheEntry>);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().NotThrowAsync<NullReferenceException>();
@@ -300,10 +298,22 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
                 .Returns(Task.CompletedTask);
 
             // Act
-            Func<Task> task = async () => await sendFunctionInstance.Run(data, this.deliveryCount, this.dateTime, string.Empty, this.logger.Object, new ExecutionContext());
+            Func<Task> task = async () => await sendFunctionInstance.Run(CreateMessage(data));
 
             // Assert
             await task.Should().ThrowAsync<NullReferenceException>();
+        }
+
+        /// <summary>
+        /// Builds a <see cref="ServiceBusReceivedMessage"/> with the supplied body for the isolated worker trigger.
+        /// </summary>
+        /// <param name="body">The message body.</param>
+        /// <returns>The received message.</returns>
+        private static ServiceBusReceivedMessage CreateMessage(string body)
+        {
+            return ServiceBusModelFactory.ServiceBusReceivedMessage(
+                body: BinaryData.FromString(body),
+                deliveryCount: 0);
         }
 
         /// <summary>
@@ -311,7 +321,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func.Test
         /// </summary>
         private SendFunction GetSendFunction()
         {
-            return new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object);
+            return new SendFunction(this.options, this.notificationService.Object, this.messageService.Object, this.notificationRepo.Object, this.sendQueue.Object, this.localizer.Object, this.memoryCache.Object, this.logger.Object);
         }
     }
 }

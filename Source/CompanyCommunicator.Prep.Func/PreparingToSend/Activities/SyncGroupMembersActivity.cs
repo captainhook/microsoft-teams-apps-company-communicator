@@ -10,8 +10,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Graph;
@@ -35,6 +34,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly IUserDataRepository userDataRepository;
         private readonly IUserTypeService userTypeService;
         private readonly IStringLocalizer<Strings> localizer;
+        private readonly ILogger<SyncGroupMembersActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SyncGroupMembersActivity"/> class.
@@ -45,13 +45,15 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="userDataRepository">User Data repository.</param>
         /// <param name="userTypeService">User Type service.</param>
         /// <param name="localizer">Localization service.</param>
+        /// <param name="log">The logger.</param>
         public SyncGroupMembersActivity(
             ISentNotificationDataRepository sentNotificationDataRepository,
             INotificationDataRepository notificationDataRepository,
             IGroupMembersService groupMembersService,
             IUserDataRepository userDataRepository,
             IUserTypeService userTypeService,
-            IStringLocalizer<Strings> localizer)
+            IStringLocalizer<Strings> localizer,
+            ILogger<SyncGroupMembersActivity> log)
         {
             this.groupMembersService = groupMembersService ?? throw new ArgumentNullException(nameof(groupMembersService));
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
@@ -59,21 +61,21 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             this.userDataRepository = userDataRepository ?? throw new ArgumentNullException(nameof(userDataRepository));
             this.userTypeService = userTypeService ?? throw new ArgumentNullException(nameof(userTypeService));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Syncs group members to Sent notification table.
         /// </summary>
         /// <param name="input">Input.</param>
-        /// <param name="log">Logging service.</param>
         /// <returns>It returns the group transitive members first page and next page url.</returns>
-        [FunctionName(FunctionNames.SyncGroupMembersActivity)]
+        [Function(FunctionNames.SyncGroupMembersActivity)]
         public async Task RunAsync(
-        [ActivityTrigger](string notificationId, string groupId) input, ILogger log)
+        [ActivityTrigger](string notificationId, string groupId) input)
         {
+            var log = this.log;
             _ = input.notificationId ?? throw new ArgumentNullException(nameof(input.notificationId));
             _ = input.groupId ?? throw new ArgumentNullException(nameof(input.groupId));
-            _ = log ?? throw new ArgumentNullException(nameof(log));
 
             var notificationId = input.notificationId;
             var groupId = input.groupId;

@@ -9,13 +9,13 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
     using System.Collections.Generic;
     using System.Diagnostics;
     using System.Globalization;
+    using System.IO;
     using System.Linq;
     using System.Net;
-    using System.Net.Http;
     using System.Threading.Tasks;
     using Microsoft.Azure.Cosmos.Table;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.Http;
+    using Microsoft.Azure.Functions.Worker;
+    using Microsoft.Azure.Functions.Worker.Http;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Repositories.CleanUpHistory;
@@ -39,6 +39,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
         private readonly INotificationDataRepository notificationDataRepository;
         private readonly ICleanUpHistoryRepository cleanUpHistoryRepository;
         private readonly TableRowKeyGenerator tableRowKeyGenerator;
+        private readonly ILogger<CompanyCommunicatorDataCleanUpFunction> log;
         private string tableRowKey = string.Empty;
         private int totalDeletedRecords = 0;
 
@@ -50,18 +51,39 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
         /// <param name="notificationDataRepository">The NotificationData repository.</param>
         /// <param name="cleanUpHistoryRepository">The cleanUpHistory repository.</param>
         /// <param name="tableRowKeyGenerator">Table row key generator service.</param>
+        /// <param name="log">The logger.</param>
         public CompanyCommunicatorDataCleanUpFunction(
             IPartitionKeyHandler partitionKeyHandler,
             ISentNotificationDataRepository sentNotificationDataRepository,
             INotificationDataRepository notificationDataRepository,
             ICleanUpHistoryRepository cleanUpHistoryRepository,
-            TableRowKeyGenerator tableRowKeyGenerator)
+            TableRowKeyGenerator tableRowKeyGenerator,
+            ILogger<CompanyCommunicatorDataCleanUpFunction> log)
         {
             this.partitionKeyHandler = partitionKeyHandler ?? throw new ArgumentNullException(nameof(partitionKeyHandler));
             this.sentNotificationDataRepository = sentNotificationDataRepository ?? throw new ArgumentNullException(nameof(sentNotificationDataRepository));
             this.notificationDataRepository = notificationDataRepository ?? throw new ArgumentNullException(nameof(notificationDataRepository));
             this.cleanUpHistoryRepository = cleanUpHistoryRepository ?? throw new ArgumentNullException(nameof(cleanUpHistoryRepository));
             this.tableRowKeyGenerator = tableRowKeyGenerator ?? throw new ArgumentNullException(nameof(tableRowKeyGenerator));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
+        }
+
+        /// <summary>
+        /// Creates an HTTP response, optionally writing a plain-text body.
+        /// </summary>
+        /// <param name="request">The incoming request.</param>
+        /// <param name="statusCode">The status code to return.</param>
+        /// <param name="message">An optional message body.</param>
+        /// <returns>The response data.</returns>
+        private static async Task<HttpResponseData> CreateResponseAsync(HttpRequestData request, HttpStatusCode statusCode, string message = null)
+        {
+            var response = request.CreateResponse(statusCode);
+            if (!string.IsNullOrEmpty(message))
+            {
+                await response.WriteStringAsync(message);
+            }
+
+            return response;
         }
 
         /// <summary>
@@ -69,20 +91,24 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
         /// Used for triggering the clean data from Azure Table storage.
         /// </summary>
         /// <param name="request">The Request message.</param>
-        /// <param name="log">The logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName("CompanyCommunicatorDataCleanUpFunction")]
-        public async Task<HttpResponseMessage> Run(
-            [HttpTrigger(AuthorizationLevel.Anonymous, "get", "post", Route = null)]
-            HttpRequestMessage request, ILogger log)
+        [Function("CompanyCommunicatorDataCleanUpFunction")]
+        public async Task<HttpResponseData> Run(
+            [HttpTrigger(AuthorizationLevel.Anonymous, "get", "post")]
+            HttpRequestData request)
         {
-            var content = request.Content;
-            if (string.IsNullOrEmpty(content.ReadAsStringAsync().Result))
+            var log = this.log;
+            string jsonContent;
+            using (var reader = new StreamReader(request.Body))
             {
-                return request.CreateResponse(HttpStatusCode.NoContent, "No Content received");
+                jsonContent = await reader.ReadToEndAsync();
             }
 
-            string jsonContent = content.ReadAsStringAsync().Result;
+            if (string.IsNullOrEmpty(jsonContent))
+            {
+                return await CreateResponseAsync(request, HttpStatusCode.NoContent, "No Content received");
+            }
+
             dynamic requestPram = JsonConvert.DeserializeObject<Models.DeleteMessage>(jsonContent);
 
             try
@@ -90,27 +116,27 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
                 // Validate the required param
                 if (string.IsNullOrEmpty(requestPram.RowKeyId))
                 {
-                    return request.CreateResponse(HttpStatusCode.BadRequest, "Error in getting the Row key Id");
+                    return await CreateResponseAsync(request, HttpStatusCode.BadRequest, "Error in getting the Row key Id");
                 }
 
                 if (string.IsNullOrEmpty(requestPram.SelectedDateRange))
                 {
-                    return request.CreateResponse(HttpStatusCode.BadRequest, "Error in getting the Selected Date Range");
+                    return await CreateResponseAsync(request, HttpStatusCode.BadRequest, "Error in getting the Selected Date Range");
                 }
 
                 if (string.IsNullOrEmpty(requestPram.DeletedBy))
                 {
-                    return request.CreateResponse(HttpStatusCode.BadRequest, "Error in getting the Deleted By");
+                    return await CreateResponseAsync(request, HttpStatusCode.BadRequest, "Error in getting the Deleted By");
                 }
 
                 if (string.IsNullOrEmpty(requestPram.StartDate))
                 {
-                    return request.CreateResponse(HttpStatusCode.BadRequest, "Error in getting the Start Date");
+                    return await CreateResponseAsync(request, HttpStatusCode.BadRequest, "Error in getting the Start Date");
                 }
 
                 if (string.IsNullOrEmpty(requestPram.EndDate))
                 {
-                    return request.CreateResponse(HttpStatusCode.BadRequest, "Error in getting the End Date");
+                    return await CreateResponseAsync(request, HttpStatusCode.BadRequest, "Error in getting the End Date");
                 }
 
                 await Task.WhenAll(
@@ -164,7 +190,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
                     EndDate = requestPram.EndDate,
                 });
 
-                return request.CreateResponse(HttpStatusCode.OK);
+                return await CreateResponseAsync(request, HttpStatusCode.OK);
             }
             catch (Exception ex)
             {
@@ -180,7 +206,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Data.Func
                     StartDate = requestPram.StartDate,
                     EndDate = requestPram.EndDate,
                 });
-                return request.CreateResponse(HttpStatusCode.InternalServerError);
+                return await CreateResponseAsync(request, HttpStatusCode.InternalServerError);
             }
         }
 

@@ -10,8 +10,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Teams.Apps.CompanyCommunicator.Common.Extensions;
@@ -37,6 +36,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly IStringLocalizer<Strings> localizer;
         private readonly IUserDataRepository userDataRepository;
         private readonly IUserTypeService userTypeService;
+        private readonly ILogger<SyncTeamMembersActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SyncTeamMembersActivity"/> class.
@@ -48,6 +48,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="localizer">Localization service.</param>
         /// <param name="userDataRepository">User Data repository.</param>
         /// <param name="userTypeService">User Type service.</param>
+        /// <param name="log">The logger.</param>
         public SyncTeamMembersActivity(
             ITeamDataRepository teamDataRepository,
             ITeamMembersService memberService,
@@ -55,7 +56,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             ISentNotificationDataRepository sentNotificationDataRepository,
             IStringLocalizer<Strings> localizer,
             IUserDataRepository userDataRepository,
-            IUserTypeService userTypeService)
+            IUserTypeService userTypeService,
+            ILogger<SyncTeamMembersActivity> log)
         {
             this.teamDataRepository = teamDataRepository ?? throw new ArgumentNullException(nameof(teamDataRepository));
             this.memberService = memberService ?? throw new ArgumentNullException(nameof(memberService));
@@ -64,19 +66,19 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             this.userDataRepository = userDataRepository ?? throw new ArgumentNullException(nameof(userDataRepository));
             this.userTypeService = userTypeService ?? throw new ArgumentNullException(nameof(userTypeService));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Syncs Team members to SentNotification table.
         /// </summary>
         /// <param name="input">Input data.</param>
-        /// <param name="log">Logging service.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.SyncTeamMembersActivity)]
+        [Function(FunctionNames.SyncTeamMembersActivity)]
         public async Task RunAsync(
-            [ActivityTrigger](string notificationId, string teamId) input,
-            ILogger log)
+            [ActivityTrigger](string notificationId, string teamId) input)
         {
+            var log = this.log;
             if (input.notificationId == null)
             {
                 throw new ArgumentNullException(nameof(input.notificationId));
@@ -85,11 +87,6 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             if (input.teamId == null)
             {
                 throw new ArgumentNullException(nameof(input.teamId));
-            }
-
-            if (log == null)
-            {
-                throw new ArgumentNullException(nameof(log));
             }
 
             var notificationId = input.notificationId;

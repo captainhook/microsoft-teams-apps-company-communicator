@@ -7,7 +7,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
 {
     using System;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
+    using global::Azure.Messaging.ServiceBus;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Bot.Builder;
     using Microsoft.Bot.Schema;
     using Microsoft.Extensions.Caching.Memory;
@@ -48,6 +49,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
         private readonly ISendQueue sendQueue;
         private readonly IStringLocalizer<Strings> localizer;
         private readonly IMemoryCache memoryCache;
+        private readonly ILogger<SendFunction> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="SendFunction"/> class.
@@ -58,6 +60,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
         /// <param name="notificationRepo">Notification repository.</param>
         /// <param name="sendQueue">The send queue.</param>
         /// <param name="localizer">Localization service.</param>
+        /// <param name="memoryCache">The memory cache.</param>
+        /// <param name="log">The logger.</param>
         public SendFunction(
             IOptions<SendFunctionOptions> options,
             INotificationService notificationService,
@@ -65,7 +69,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
             ISendingNotificationDataRepository notificationRepo,
             ISendQueue sendQueue,
             IStringLocalizer<Strings> localizer,
-            IMemoryCache memoryCache)
+            IMemoryCache memoryCache,
+            ILogger<SendFunction> log)
         {
             if (options is null)
             {
@@ -81,31 +86,25 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Send.Func
             this.sendQueue = sendQueue ?? throw new ArgumentNullException(nameof(sendQueue));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
             this.memoryCache = memoryCache ?? throw new ArgumentNullException(nameof(memoryCache));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
         /// Azure Function App triggered by messages from a Service Bus queue
         /// Used for sending messages from the bot.
         /// </summary>
-        /// <param name="myQueueItem">The Service Bus queue item.</param>
-        /// <param name="deliveryCount">The deliver count.</param>
-        /// <param name="enqueuedTimeUtc">The enqueued time.</param>
-        /// <param name="messageId">The message ID.</param>
-        /// <param name="log">The logger.</param>
-        /// <param name="context">The execution context.</param>
+        /// <param name="message">The Service Bus received message.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName("SendMessageFunction")]
+        [Function("SendMessageFunction")]
         public async Task Run(
             [ServiceBusTrigger(
                 SendQueue.QueueName,
                 Connection = SendQueue.ServiceBusConnectionConfigurationKey)]
-            string myQueueItem,
-            int deliveryCount,
-            DateTime enqueuedTimeUtc,
-            string messageId,
-            ILogger log,
-            ExecutionContext context)
+            ServiceBusReceivedMessage message)
         {
+            var log = this.log;
+            var myQueueItem = message.Body.ToString();
+            var deliveryCount = message.DeliveryCount;
             log.LogInformation($"C# ServiceBus queue trigger function processed message: {myQueueItem}");
 
             var messageContent = JsonConvert.DeserializeObject<SendQueueMessageContent>(myQueueItem);

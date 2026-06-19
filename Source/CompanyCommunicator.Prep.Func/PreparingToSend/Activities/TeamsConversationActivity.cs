@@ -8,8 +8,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
     using System;
     using System.Net;
     using System.Threading.Tasks;
-    using Microsoft.Azure.WebJobs;
-    using Microsoft.Azure.WebJobs.Extensions.DurableTask;
+    using Microsoft.Azure.Functions.Worker;
     using Microsoft.Extensions.Localization;
     using Microsoft.Extensions.Logging;
     using Microsoft.Extensions.Options;
@@ -36,6 +35,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         private readonly IChatsService chatsService;
         private readonly IAppSettingsService appSettingsService;
         private readonly IStringLocalizer<Strings> localizer;
+        private readonly ILogger<TeamsConversationActivity> log;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TeamsConversationActivity"/> class.
@@ -49,6 +49,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// <param name="appSettingsService">App Settings service.</param>
         /// <param name="options">Teams conversation options.</param>
         /// <param name="localizer">Localization service.</param>
+        /// <param name="log">The logger.</param>
         public TeamsConversationActivity(
             IConversationService conversationService,
             ISentNotificationDataRepository sentNotificationDataRepository,
@@ -58,7 +59,8 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             IChatsService chatsService,
             IAppSettingsService appSettingsService,
             IOptions<TeamsConversationOptions> options,
-            IStringLocalizer<Strings> localizer)
+            IStringLocalizer<Strings> localizer,
+            ILogger<TeamsConversationActivity> log)
         {
             this.conversationService = conversationService ?? throw new ArgumentNullException(nameof(conversationService));
             this.sentNotificationDataRepository = sentNotificationDataRepository ?? throw new ArgumentNullException(nameof(sentNotificationDataRepository));
@@ -69,6 +71,7 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             this.appSettingsService = appSettingsService ?? throw new ArgumentNullException(nameof(appSettingsService));
             this.options = options?.Value ?? throw new ArgumentNullException(nameof(options));
             this.localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+            this.log = log ?? throw new ArgumentNullException(nameof(log));
         }
 
         /// <summary>
@@ -78,13 +81,12 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
         /// For other users - it installs User application and gets conversation id.
         /// </summary>
         /// <param name="input">Input.</param>
-        /// <param name="log">Logger.</param>
         /// <returns>A <see cref="Task"/> representing the asynchronous operation.</returns>
-        [FunctionName(FunctionNames.TeamsConversationActivity)]
+        [Function(FunctionNames.TeamsConversationActivity)]
         public async Task CreateConversationAsync(
-            [ActivityTrigger](string notificationId, string batchKey, SentNotificationDataEntity recipient) input,
-            ILogger log)
+            [ActivityTrigger](string notificationId, string batchKey, SentNotificationDataEntity recipient) input)
         {
+            var log = this.log;
             if (input.notificationId == null)
             {
                 throw new ArgumentNullException(nameof(input.notificationId));
@@ -98,11 +100,6 @@ namespace Microsoft.Teams.Apps.CompanyCommunicator.Prep.Func.PreparingToSend
             if (string.IsNullOrEmpty(input.batchKey))
             {
                 throw new ArgumentNullException(nameof(input.batchKey));
-            }
-
-            if (log == null)
-            {
-                throw new ArgumentNullException(nameof(log));
             }
 
             var recipient = input.recipient;
